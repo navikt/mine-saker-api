@@ -34,18 +34,22 @@ updates:
       min-side-catalog:
         patterns:
           - "no.nav.tms:tms-dependency-admin:*"
-      local-dependencies:
+      local-dependencies-minor:
         patterns:
           - "com.expediagroup:*"
           - "io.valkey:*"
         update-types:
           - "minor"
           - "patch"
-      gradle-major:
+      local-dependencies-major:
         patterns:
-          - "*"
+          - "com.expediagroup:*"
+          - "io.valkey:*"
         update-types:
           - "major"
+      gradle-wrapper:
+        patterns:
+          - "gradle-wrapper"
     labels:
       - gradle-dependency
       - tms-backend
