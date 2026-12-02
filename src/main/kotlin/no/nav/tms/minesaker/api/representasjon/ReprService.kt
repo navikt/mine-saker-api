@@ -11,21 +11,25 @@ class ReprService(
 
         val navn = getNavn(kanRepresentere)
 
-        val fullmaktsGivere = kanRepresentere.fullmakt.map {
-            Representert(
-                navn = navn[it.fullmaktsgiver] ?: it.fullmaktsgiver,
-                ident = it.fullmaktsgiver,
-                type = Representasjonstype.Fullmakt
-            )
-        }
+        val fullmaktsGivere = kanRepresentere.fullmakt
+            .distinct()
+            .map {
+                Representert(
+                    navn = navn[it.fullmaktsgiver] ?: it.fullmaktsgiver,
+                    ident = it.fullmaktsgiver,
+                    type = Representasjonstype.Fullmakt
+                )
+            }
 
-        val vergehavere = kanRepresentere.vergemaal.map {
-            Representert(
-                navn = navn[it.vergehaver] ?: it.vergehaver,
-                ident = it.vergehaver,
-                type = Representasjonstype.Verge
-            )
-        }
+        val vergehavere = kanRepresentere.vergemaal
+            .distinct()
+            .map {
+                Representert(
+                    navn = navn[it.vergehaver] ?: it.vergehaver,
+                    ident = it.vergehaver,
+                    type = Representasjonstype.Verge
+                )
+            }
 
         return Representantforhold(
             navn = navnFetcher.getNavn(user) ?: user.ident,
