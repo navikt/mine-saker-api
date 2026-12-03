@@ -4,6 +4,7 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import io.valkey.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import no.nav.tms.common.logging.TeamLogs
 import no.nav.tms.common.util.config.IntEnvVar
 import no.nav.tms.common.util.config.StringEnvVar.getEnvVar
 
@@ -22,6 +23,8 @@ class ReprValkey(
 
     private val objectMapper = jacksonObjectMapper()
     private val oneHourInSeconds = 3600L
+
+    private val teamLog = TeamLogs.logger { }
 
     private val pool = run {
         val poolConfig = JedisPoolConfig().also {
@@ -46,8 +49,14 @@ class ReprValkey(
     }
 
     override suspend fun getCurrentRepresentert(ident: String): Representert? = withClient { client ->
-        client.get(ident)
-            ?.fullmaktGiverFromJson()
+        try {
+            client.get(ident)
+                ?.fullmaktGiverFromJson()
+        } catch (e: Exception) {
+            teamLog.warn(e) { "Feil ved henting av representert fra valkey. Fjerner innslag." }
+            client.del(ident)
+            null
+        }
     }
 
     override suspend fun clearRepresentert(ident: String): Unit = withClient { client ->
