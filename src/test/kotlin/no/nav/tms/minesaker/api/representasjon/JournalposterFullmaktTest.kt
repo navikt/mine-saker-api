@@ -38,7 +38,7 @@ class JournalposterFullmaktTest {
 
     private val ident = "123"
 
-    private val representert1 = Representert("111", "abc", Representasjonstype.Fullmakt)
+    private val representert1 = representert("111", "abc", Representasjonstype.Fullmakt)
 
 
     @AfterEach
@@ -110,6 +110,18 @@ class JournalposterFullmaktTest {
         secondResponse.body<List<Journalpost>>().first().temanavn shouldBe navnForBruker
 
         sessionStore.getCurrentRepresentert(ident) shouldBe null
+    }
+
+    private fun representert(ident: String, navn: String, vararg type: Representasjonstype): Representert {
+        return Representert(
+            ident = ident,
+            personNavn = PersonNavn(
+                fornavn = navn,
+                mellomnavn = null,
+                etternavn = null
+            ),
+            typer = type.toList()
+        )
     }
 
     private fun sakApiFullmaktTest(testBlock: suspend (HttpClient) -> Unit) = testApplication {

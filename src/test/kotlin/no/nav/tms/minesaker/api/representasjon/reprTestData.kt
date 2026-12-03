@@ -9,11 +9,11 @@ fun reprTestResponse(vergehavere: List<String>, fullmaktsgivere: List<String>) =
 
 data class Person(
     val ident: String,
-    val navn: String,
+    val navn: String?,
 ) {
-    val fornavn: String = navn.split(" ").first()
-    val mellomnavn: String? = navn.split(" ").drop(1).dropLast(1).firstOrNull()
-    val etternavn: String? = navn.split(" ").drop(1).lastOrNull()
+    val fornavn: String = navn?.split(" ")?.first() ?: ident
+    val mellomnavn: String? = navn?.split(" ")?.drop(1)?.dropLast(1)?.firstOrNull()
+    val etternavn: String? = navn?.split(" ")?.drop(1)?.lastOrNull()
 }
 
 fun hentPersonTestResponse(person: Person) = """
