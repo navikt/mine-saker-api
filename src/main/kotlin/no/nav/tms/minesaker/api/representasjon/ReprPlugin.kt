@@ -51,7 +51,7 @@ private val FullmaktInterceptor = createRouteScopedPlugin(name = "fullmakt-inter
 
             try {
                 sessionStore.getCurrentRepresentert(principal.ident)
-                    ?.let { fullmaktGiver -> call.attributes.put(RepresentertAttribute, fullmaktGiver) }
+                    ?.let { representert -> call.attributes.put(RepresentertAttribute, representert) }
             } catch (e: Exception) {
                 log.warn { "Feil mot fullmakt-sessionstore." }
                 teamLog.warn(e) { "Feil mot fullmakt-sessionstore." }

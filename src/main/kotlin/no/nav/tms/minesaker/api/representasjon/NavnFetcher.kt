@@ -6,6 +6,7 @@ import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.request.*
 import io.ktor.http.*
+import io.ktor.server.plugins.ParameterConversionException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import no.nav.tms.common.logging.TeamLogs
@@ -25,18 +26,18 @@ class NavnFetcher(
     private val cache = Caffeine.newBuilder()
         .maximumSize(50000)
         .expireAfterWrite(Duration.ofMinutes(60))
-        .build<String, String?>()
+        .build<String, PersonNavn?>()
 
     private val log = KotlinLogging.logger {}
     private val teamLog = TeamLogs.logger { }
 
-    fun getNavn(user: UserPrincipal): String? {
+    fun getNavn(user: UserPrincipal): PersonNavn? {
         return cache.get(user.ident) {
             fetchNavnForUser(user)
         }
     }
 
-    fun getNavn(identer: List<String>): Map<String, String> {
+    fun getNavn(identer: List<String>): Map<String, PersonNavn> {
         val distinct = identer.distinct()
 
         val cachedeNavn = cache.getAllPresent(distinct)
@@ -48,22 +49,23 @@ class NavnFetcher(
         }
     }
 
-    fun getNavn(ident: String): String? {
+    fun getNavn(ident: String): PersonNavn? {
         return cache.get(ident) {
             runBlocking {
                 queryForNavn(ident, systemTokenFetcher.pdlApiToken())
                     .let { checkForErrors(it) }
                     .hentPerson
-                    .fullnavn()
+                    .personNavn()
             }
         }
     }
 
-    private fun fetchNavnForUser(user: UserPrincipal): String? = runBlocking(Dispatchers.IO) {
+    private fun fetchNavnForUser(user: UserPrincipal): PersonNavn? = runBlocking(Dispatchers.IO) {
         tokendingsExchange.pdlApiToken(user.accessToken)
             .let { token -> queryForNavn(user.ident, token) }
             .let { response -> checkForErrors(response) }
-            .hentPerson.fullnavn()
+            .hentPerson
+            .personNavn()
     }
 
     private suspend fun queryForNavn(ident: String, token: String): HentNavnResponse {
@@ -90,8 +92,8 @@ class NavnFetcher(
 
     private fun fetchNavnAndUpdateCache(
         distinct: List<String>,
-        cachedeNavn: Map<String, String>
-    ): Map<String, String> = runBlocking(Dispatchers.IO) {
+        cachedeNavn: Map<String, PersonNavn>
+    ): Map<String, PersonNavn> = runBlocking(Dispatchers.IO) {
         val missing = distinct - cachedeNavn.keys
 
         val response = queryForNavnBolk(missing, systemTokenFetcher.pdlApiToken())
@@ -100,8 +102,10 @@ class NavnFetcher(
             ?.hentPersonBolk
             ?.filter {
                 it.responseCode == HentNavnBolkResponse.ResponseCode.Ok
-            }?.map {
-                it.ident to it.fullnavn
+            }?.mapNotNull {
+                it.personNavn()?.let { personNavn ->
+                    it.ident to personNavn
+                }
             } ?: emptyList()
 
         identNavn.forEach { (ident, navn) ->
@@ -143,6 +147,18 @@ class NavnFetcher(
         }
 
         return response.data?: throw HentNavnException("Ingen data i graphql-svar.")
+    }
+}
+
+data class PersonNavn(
+    val fornavn: String?,
+    val mellomnavn: String?,
+    val etternavn: String?
+) {
+    fun fullnavn(): String {
+        return listOf(fornavn, mellomnavn, etternavn)
+            .filter { navn -> !navn.isNullOrBlank() }
+            .joinToString(" ")
     }
 }
 
@@ -205,10 +221,14 @@ private data class HentNavnResponse(
     data class Person (
         val navn: List<Navn>
     ) {
-        fun fullnavn() = navn.firstOrNull()?.let {
-            listOf(it.fornavn, it.mellomnavn, it.etternavn)
-                .filter { navn -> !navn.isNullOrBlank() }
-                .joinToString(" ")
+        fun personNavn(): PersonNavn? {
+            return navn.firstOrNull()?.let {
+                PersonNavn(
+                    it.fornavn,
+                    it.mellomnavn,
+                    it.etternavn
+                )
+            }
         }
     }
 
@@ -224,27 +244,27 @@ private data class HentNavnBolkResponse(
     val errors: List<Map<String, Any>>?
 ) {
     data class HentNavnData(
-        val hentPersonBolk: List<Person>
+        val hentPersonBolk: List<PersonResult>
     )
 
-    data class Person (
+    data class PersonResult (
         val ident: String,
         private val code: String,
-        private val person: PersonNavn?
+        private val person: Person?
     ) {
         val responseCode = ResponseCode.entries.find { it.code == code }
-        val fullnavn = if (person == null || person.navn.isEmpty()) {
-            ident
-        } else {
-            person.navn.first().let {
-                listOf(it.fornavn, it.mellomnavn, it.etternavn)
-                    .filter { navn -> !navn.isNullOrBlank() }
-                    .joinToString(" ")
+        fun personNavn(): PersonNavn? {
+            return person?.navn?.firstOrNull()?.let {
+                PersonNavn(
+                    it.fornavn,
+                    it.mellomnavn,
+                    it.etternavn
+                )
             }
         }
     }
 
-    data class PersonNavn(
+    data class Person(
         val navn: List<Navn>
     )
 
