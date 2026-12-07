@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import io.kotest.matchers.collections.shouldContainInOrder
+import io.kotest.matchers.collections.shouldContainOnly
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -86,6 +88,7 @@ class ReprApiTest {
             json["representertIdent"].asText() shouldBe representert1.ident
             json["representertNavn"].asText() shouldBe representert1.navn
             json["forholdstype"].asText() shouldBe Fullmakt.name
+            json["forholdstyper"].map{ it.asText() } shouldBe listOf(Fullmakt.name)
         }
 
         setRepresentert(representert2, Verge)
@@ -95,6 +98,17 @@ class ReprApiTest {
             json["representertIdent"].asText() shouldBe representert2.ident
             json["representertNavn"].asText() shouldBe representert2.navn
             json["forholdstype"].asText() shouldBe Verge.name
+            json["forholdstyper"].map{ it.asText() } shouldBe listOf(Verge.name)
+        }
+
+        setRepresentert(representert3, Fullmakt, Verge)
+
+        client.get("/repr/info").validateResponse { json ->
+            json["viserRepresentertesData"].asBoolean() shouldBe true
+            json["representertIdent"].asText() shouldBe representert3.ident
+            json["representertNavn"].asText() shouldBe representert3.navn
+            json["forholdstype"].asText() shouldBe Fullmakt.name
+            json["forholdstyper"].map{ it.asText() } shouldBe listOf(Fullmakt.name, Verge.name)
         }
     }
 
@@ -105,6 +119,8 @@ class ReprApiTest {
             json["ident"].asText() shouldBe ident
             json["navn"].asText() shouldBe navn
             json["fullmaktsGivere"].size() shouldBe 0
+            json["vergehavere"].size() shouldBe 0
+            json["representerte"].size() shouldBe 0
         }
 
         updateReprResponse(
@@ -112,7 +128,8 @@ class ReprApiTest {
                 representert1.ident,
                 representert2.ident,
             ),
-            verger = listOf(
+            vergehavere = listOf(
+                representert2.ident,
                 representert3.ident
             )
         )
@@ -131,57 +148,104 @@ class ReprApiTest {
             json["fullmaktsgivere"][1]["type"].asText() shouldBe Fullmakt.name
 
 
-            json["vergehavere"].size() shouldBe 1
-            json["vergehavere"][0]["ident"].asText() shouldBe representert3.ident
-            json["vergehavere"][0]["navn"].asText() shouldBe representert3.navn
+            json["vergehavere"].size() shouldBe 2
+            json["vergehavere"][0]["ident"].asText() shouldBe representert2.ident
+            json["vergehavere"][0]["navn"].asText() shouldBe representert2.navn
             json["vergehavere"][0]["type"].asText() shouldBe Verge.name
+
+            json["vergehavere"][1]["ident"].asText() shouldBe representert3.ident
+            json["vergehavere"][1]["navn"].asText() shouldBe representert3.navn
+            json["vergehavere"][1]["type"].asText() shouldBe Verge.name
+
+            json["representerte"].size() shouldBe 3
+            json["representerte"].let {
+                it.find { it["ident"].asText() == representert1.ident }.let {
+                    it.shouldNotBeNull()
+                    it["navn"].asText() shouldBe representert1.navn
+                    it["typer"].map { it.asText() } shouldBe listOf(Fullmakt.name)
+                }
+
+                it.find { it["ident"].asText() == representert2.ident }.let {
+                    it.shouldNotBeNull()
+                    it["navn"].asText() shouldBe representert2.navn
+                    it["typer"].map { it.asText() } shouldBe listOf(Fullmakt.name, Verge.name)
+                }
+
+                it.find { it["ident"].asText() == representert3.ident }.let {
+                    it.shouldNotBeNull()
+                    it["navn"].asText() shouldBe representert3.navn
+                    it["typer"].map { it.asText() } shouldBe listOf(Verge.name)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `sorterer forhold i felt representerte på etternavn først`() = fullmaktApiTest {
+
+        val person1 = Person("111", "Mor Zett")
+        val person2 = Person("222", "Tante Alfa")
+        val person3 = Person("333", "Far Zett")
+
+        updateReprResponse(
+            fullmaktsgivere = listOf(
+                person1.ident,
+                person2.ident,
+                person3.ident,
+            ),
+            vergehavere = emptyList()
+        )
+
+        updateHentPersonerResponse(
+            person1,
+            person2,
+            person3,
+        )
+
+        client.get("/repr/forhold").validateResponse { json ->
+            json["ident"].asText() shouldBe ident
+            json["navn"].asText() shouldBe navn
+
+            json["representerte"]
+                .map { it["ident"].asText() } shouldContainInOrder listOf(person2.ident, person3.ident, person1.ident)
+        }
+    }
+
+    @Test
+    fun `sorterer personer uten navn først`() = fullmaktApiTest {
+
+        val person1 = Person("111", "Mor Zett")
+        val person2 = Person("222", "Tante Alfa")
+        val person3 = Person("333", null)
+
+        updateReprResponse(
+            fullmaktsgivere = listOf(
+                person1.ident,
+                person2.ident,
+                person3.ident,
+            ),
+            vergehavere = emptyList()
+        )
+
+        updateHentPersonerResponse(
+            person1,
+            person2,
+            person3,
+        )
+
+        client.get("/repr/forhold").validateResponse { json ->
+            json["ident"].asText() shouldBe ident
+            json["navn"].asText() shouldBe navn
+
+            json["representerte"]
+                .map { it["ident"].asText() } shouldContainInOrder listOf(person3.ident, person2.ident, person1.ident)
         }
     }
 
     @Test
     fun `setter fullmaktsgiver for sesjon hvis fullmaktsforhold er gyldig`() = fullmaktApiTest {
         updateReprResponse(
-            verger = emptyList(),
-            fullmaktsgivere = listOf(representert1.ident)
-        )
-
-        client.post("/repr/representert") {
-            setBody("""{"ident": "${representert1.ident}", "type": "Fullmakt"}""")
-            header(HttpHeaders.ContentType, ContentType.Application.Json)
-        }
-
-        sessionStore.getCurrentRepresentert(ident).let { giver ->
-            giver.shouldNotBeNull()
-            giver.ident shouldBe representert1.ident
-            giver.navn shouldBe representert1.navn
-            giver.type shouldBe Fullmakt
-        }
-    }
-
-    @Test
-    fun `setter verge for sesjon hvis forhold er gyldig`() = fullmaktApiTest {
-        updateReprResponse(
-            verger = listOf(representert2.ident),
-            fullmaktsgivere = emptyList()
-        )
-
-        client.post("/repr/representert") {
-            setBody("""{"ident": "${representert2.ident}", "type": "Verge"}""")
-            header(HttpHeaders.ContentType, ContentType.Application.Json)
-        }
-
-        sessionStore.getCurrentRepresentert(ident).let { giver ->
-            giver.shouldNotBeNull()
-            giver.ident shouldBe representert2.ident
-            giver.navn shouldBe representert2.navn
-            giver.type shouldBe Verge
-        }
-    }
-
-    @Test
-    fun `bruker fullmakt som default representasjonstype dersom intet annet er spesifisert`() = fullmaktApiTest {
-        updateReprResponse(
-            verger = emptyList(),
+            vergehavere = emptyList(),
             fullmaktsgivere = listOf(representert1.ident)
         )
 
@@ -192,14 +256,56 @@ class ReprApiTest {
 
         sessionStore.getCurrentRepresentert(ident).let { giver ->
             giver.shouldNotBeNull()
-            giver.type shouldBe Fullmakt
+            giver.ident shouldBe representert1.ident
+            giver.navn shouldBe representert1.navn
+            giver.typer shouldBe listOf(Fullmakt)
+        }
+    }
+
+    @Test
+    fun `setter verge for sesjon hvis forhold er gyldig`() = fullmaktApiTest {
+        updateReprResponse(
+            vergehavere = listOf(representert2.ident),
+            fullmaktsgivere = emptyList()
+        )
+
+        client.post("/repr/representert") {
+            setBody("""{"ident": "${representert2.ident}"}""")
+            header(HttpHeaders.ContentType, ContentType.Application.Json)
+        }
+
+        sessionStore.getCurrentRepresentert(ident).let { giver ->
+            giver.shouldNotBeNull()
+            giver.ident shouldBe representert2.ident
+            giver.navn shouldBe representert2.navn
+            giver.typer shouldBe listOf(Verge)
+        }
+    }
+
+    @Test
+    fun `setter begge typer hvis person er både verge og fullmektig`() = fullmaktApiTest {
+        updateReprResponse(
+            vergehavere = listOf(representert2.ident),
+            fullmaktsgivere = listOf(representert2.ident)
+        )
+
+        client.post("/repr/representert") {
+            setBody("""{"ident": "${representert2.ident}"}""")
+            header(HttpHeaders.ContentType, ContentType.Application.Json)
+        }
+
+        sessionStore.getCurrentRepresentert(ident).let { giver ->
+            giver.shouldNotBeNull()
+            giver.ident shouldBe representert2.ident
+            giver.navn shouldBe representert2.navn
+            giver.typer shouldContainOnly listOf(Fullmakt, Verge)
         }
     }
 
     @Test
     fun `svarer med feil dersom en setter aktivt forhold som ikke er gyldig`() = fullmaktApiTest {
         updateReprResponse(
-            verger = emptyList(),
+            vergehavere = emptyList(),
             fullmaktsgivere = listOf(representert3.ident)
         )
 
@@ -216,24 +322,13 @@ class ReprApiTest {
     @Test
     fun `bruker personens navn som fallback dersom navn ikke finnes i pdl`() = fullmaktApiTest {
         updateReprResponse(
-            verger = listOf(representert1.ident, representert3.ident),
+            vergehavere = listOf(representert1.ident, representert3.ident),
             fullmaktsgivere = listOf(representert1.ident, representert3.ident)
         )
 
-        val pdlResponse = """
-        {
-            "data": {
-                "hentPersonBolk": [
-                  ${bolkPerson(representert1)},
-                  ${bolkPersonUtenNavn(representert3)}
-                ]
-            }
-        }
-        """
-
-        updateHentPersonerResponse { _ ->
-            pdlResponse
-        }
+        updateHentPersonerResponse(
+            representert1, representert3.copy(navn = null)
+        )
 
         client.get("/repr/forhold").validateResponse { json ->
             json["ident"].asText() shouldBe ident
@@ -249,8 +344,18 @@ class ReprApiTest {
         }
     }
 
-    private suspend fun setRepresentert(person: Person, type: Representasjonstype) {
-        sessionStore.setRepresentert(ident, Representert(person.navn, person.ident, type))
+    private suspend fun setRepresentert(person: Person, vararg type: Representasjonstype) {
+        val representert = Representert(
+            ident = person.ident,
+            personNavn = PersonNavn(
+                person.fornavn,
+                person.mellomnavn,
+                person.etternavn
+            ),
+            typer = type.toList()
+        )
+
+        sessionStore.setRepresentert(ident, representert)
     }
 
     private fun fullmaktApiTest(testBlock: suspend ApplicationTestBuilder.(HttpClient) -> Unit) = testApplication {
@@ -324,8 +429,26 @@ class ReprApiTest {
     private lateinit var _hentPersonResponse: (Person) -> String
     private lateinit var _hentPersonerResponse: (List<Person>) -> String
 
-    private fun updateHentPersonerResponse(provider: (List<Person>) -> String) {
-        _hentPersonerResponse = provider
+    private fun updateHentPersonerResponse(vararg person: Person) {
+        val content = person.joinToString {
+            if(it.navn == null) {
+                bolkPersonUtenNavn(it)
+            } else {
+                bolkPerson(it)
+            }
+        }
+
+        val pdlResponse = """
+        {
+            "data": {
+                "hentPersonBolk": [
+                  $content
+                ]
+            }
+        }
+        """
+
+        _hentPersonerResponse = { pdlResponse }
     }
 
     private fun ApplicationTestBuilder.setupPdlApi(vararg personer: Person) {
@@ -361,8 +484,8 @@ class ReprApiTest {
 
     private lateinit var _reprResponse: String
 
-    private fun updateReprResponse(verger: List<String>, fullmaktsgivere: List<String>) {
-        _reprResponse = reprTestResponse(verger, fullmaktsgivere)
+    private fun updateReprResponse(vergehavere: List<String>, fullmaktsgivere: List<String>) {
+        _reprResponse = reprTestResponse(vergehavere, fullmaktsgivere)
     }
 
     private fun ApplicationTestBuilder.setupReprApi() {

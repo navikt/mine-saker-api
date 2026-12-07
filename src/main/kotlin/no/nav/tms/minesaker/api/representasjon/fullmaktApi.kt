@@ -53,7 +53,7 @@ fun Route.reprApi(reprService: ReprService, sessionStore: ReprSessionStore) {
             sessionStore.clearRepresentert(user.ident)
             call.respond(HttpStatusCode.OK)
         } else {
-            val validForhold = reprService.validateForhold(user, representert.ident, representert.type)
+            val validForhold = reprService.validateForhold(user, representert.ident)
 
             sessionStore.setRepresentert(user.ident, validForhold)
 
@@ -70,7 +70,7 @@ fun Route.reprApi(reprService: ReprService, sessionStore: ReprSessionStore) {
             sessionStore.clearRepresentert(user.ident)
             call.respond(HttpStatusCode.OK)
         } else {
-            val validForhold = reprService.validateForhold(user, representert.ident, representert.type)
+            val validForhold = reprService.validateForhold(user, representert.ident)
 
             sessionStore.setRepresentert(user.ident, validForhold)
 
@@ -92,6 +92,7 @@ private data class RepresentertRequest(
 private data class Representasjonsinfo(
     val viserRepresentertesData: Boolean,
     val forholdstype: Representasjonstype?,
+    val forholdstyper: List<Representasjonstype>?,
     val representertNavn: String?,
     val representertIdent: String?,
 ) {
@@ -99,13 +100,15 @@ private data class Representasjonsinfo(
         fun viserEgne() = Representasjonsinfo(
             viserRepresentertesData = false,
             forholdstype = null,
+            forholdstyper = null,
             representertNavn = null,
             representertIdent = null,
         )
 
         fun viserRepresentert(representert: Representert) = Representasjonsinfo(
             viserRepresentertesData = true,
-            forholdstype = representert.type,
+            forholdstype = representert.typer.first(),
+            forholdstyper = representert.typer,
             representertNavn = representert.navn,
             representertIdent = representert.ident,
         )

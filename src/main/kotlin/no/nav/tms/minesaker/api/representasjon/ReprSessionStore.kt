@@ -51,7 +51,7 @@ class ReprValkey(
     override suspend fun getCurrentRepresentert(ident: String): Representert? = withClient { client ->
         try {
             client.get(ident)
-                ?.fullmaktGiverFromJson()
+                ?.representertForSessionFromJson()
         } catch (e: Exception) {
             teamLog.warn(e) { "Feil ved henting av representert fra valkey. Fjerner innslag." }
             client.del(ident)
@@ -75,5 +75,5 @@ class ReprValkey(
 
     private fun Representert.toJson() = objectMapper.writeValueAsString(this)
 
-    private fun String.fullmaktGiverFromJson() = objectMapper.readValue(this, Representert::class.java)
+    private fun String.representertForSessionFromJson() = objectMapper.readValue(this, Representert::class.java)
 }
