@@ -53,7 +53,6 @@ dependencies {
     testImplementation(managed.bundles.junit)
     testImplementation(managed.bundles.kotest)
 
-    testImplementation(managed.ktor.test.clientMock)
     testImplementation(managed.ktor.test.server)
     testImplementation(managed.mockk)
     testImplementation(managed.tms.ktorTokenSupport.userToken.verificationMock)
